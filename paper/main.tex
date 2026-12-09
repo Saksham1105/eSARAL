@@ -1,0 +1,210 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning}
+
+\begin{document}
+
+\title{eSaral: A Full-Stack Medical Laboratory Report Analyzer with Deterministic Validation and Grounded AI Assistance}
+
+\author{
+\IEEEauthorblockN{Jitin Singh Rajawat}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering}\\
+JECRC University\\
+Jaipur, India\\
+23BCON0641@jecrcu.edu.in}
+\and
+\IEEEauthorblockN{Sonam Lowry}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering}\\
+JECRC University\\
+Jaipur, India\\
+sonam.lowry@jecrcu.edu.in}
+}
+
+\maketitle
+
+\begin{abstract}
+Laboratory reports are written for clinicians rather than patients, leaving individuals who receive results as PDF files or photographs unable to tell what each analyte measures, how far a value deviates from its reference interval, or what follow-up questions to ask. General web searches and ungrounded chatbots risk inventing ranges or implying diagnoses. We present eSaral, an independent MERN-stack web application that extracts laboratory results using PDF.js (\texttt{pdfjs-dist}) and \texttt{tesseract.js} OCR, parses and normalises test names across 33 canonical biomarker groups, and classifies every value deterministically before calling a language model. Only validated, de-identified test records with optional age and sex are sent to Google Gemini (\texttt{gemini-3.5-flash-lite}), which produces a structured seven-part educational explanation and powers a report-grounded English and Hindi chat assistant. A code-level safety layer prevents the model from lowering urgency, substitutes a deterministic fallback if Gemini is unavailable, and flags low-confidence OCR for manual confirmation. All five automated backend tests and the production Vite build passed. We also document present limitations, including OCR digit errors at high confidence and the lack of clinical validation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+medical report analysis; OCR; PDF.js; deterministic validation; Google Gemini; MERN stack; bilingual health assistant
+\end{IEEEkeywords}
+
+\section{Introduction}
+Clinical laboratories issue diagnostic reports containing dense abbreviations such as HbA1c, SGPT, ALP, and MCV alongside numeric values, units, and reference intervals. Patients increasingly receive these documents digitally as PDFs or images before speaking with a physician. Without clinical training, a patient can see an ``H'' or ``L'' flag but cannot tell whether a deviation is marginal or urgent, or how multiple abnormal markers relate to one another.
+
+General web searches and ungrounded conversational models are poor substitutes because they do not know the patient's exact numbers, may confuse units, and can present speculative statements with high confidence. To address this gap, we built eSaral as an open-access, guest-first educational web platform that separates deterministic clinical classification from natural-language explanation. In this paper we present:
+\begin{itemize}
+\item a layered React, Express, and MongoDB architecture with guest-first access and optional JWT accounts;
+\item an extraction pipeline combining \texttt{pdfjs-dist} line reconstruction and \texttt{tesseract.js} OCR with a manual-confirmation gate;
+\item a deterministic validation engine covering 33 canonical aliases, 17 standard fallback ranges, and 8 critical thresholds;
+\item a grounded Google Gemini analysis and bilingual chat layer with an offline deterministic fallback and PDFKit export.
+\end{itemize}
+
+\section{Related Work}
+\subsection{Web Services and Document Extraction}
+Our backend follows the resource-oriented REST style described by Fielding~\cite{fielding2000}. For digitally generated PDFs, Mozilla's PDF.js~\cite{pdfjs} exposes positioned text items that must be re-assembled into visual rows before parsing. For image reports, Tesseract~\cite{smith2007} provides open-source optical character recognition, available in Node.js through \texttt{tesseract.js}. Because OCR accuracy drops on low-resolution or skewed scans, confidence checks are essential before numeric values are interpreted.
+
+\subsection{Authentication and Data Protection}
+Optional user accounts hash passwords with bcrypt~\cite{provos1999} using 12 salt rounds and authenticate API requests with JSON Web Tokens~\cite{rfc7519}. Common web application risks—including oversized uploads, unvalidated inputs, unrestricted CORS origins, and excessive request rates—are mitigated following OWASP Top~10~\cite{owasp2021} practices using Multer file filters, Zod schema validation, Helmet headers, and rate limiting.
+
+\subsection{Clinical Language Models and Grounding}
+Large language models encode substantial biomedical knowledge~\cite{singhal2023,gemini2023}, yet natural-language generators can hallucinate facts unsupported by source data~\cite{ji2023}. Conditioning generation on trusted context~\cite{lewis2020,geminidocs} reduces unsupported claims. In eSaral, the language model never inspects raw report text or decides abnormality; instead, it receives only deterministically validated values and is constrained by code-enforced urgency floors.
+
+\section{Proposed System}
+\subsection{System Architecture}
+The system follows a three-tier client--server architecture (Fig.~\ref{fig:arch}). A React~18 single-page application bundled with Vite~6 communicates over JSON/multipart REST endpoints with an Express~4 server exposing 16 HTTP endpoints. Every \texttt{/api} request passes through Helmet, origin-restricted CORS, a 2\,MB JSON parser, and a rate limiter (200 requests per 15 minutes). Report and chat routes pass through \texttt{requireAuth}, which resolves a valid JWT or falls back to a shared guest user (\texttt{guest@esaral.local}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/fig1_architecture.png}
+\caption{Three-tier system architecture of the eSaral platform.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Functional Modules}
+Table~\ref{tab:modules} summarises the six functional modules implemented across the client and server.
+
+\begin{table}[t]
+\centering
+\caption{Principal Functional Modules of eSaral}
+\label{tab:modules}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Module} & \textbf{Function} \\
+\midrule
+Access \& Profile & Guest-first session, optional JWT register/login, profile \\
+Upload \& Extraction & PDF/PNG/JPG intake ($\le 10$\,MB), \texttt{pdfjs-dist}, \texttt{tesseract.js} \\
+Parser \& Validator & 33-group normalisation, deterministic 8-state classification \\
+AI Analysis & Gemini 7-section JSON explanation + deterministic fallback \\
+AI Chat Assistant & Grounded English/Hindi Q\&A with 12-turn memory \\
+History, Compare \& PDF & Multi-report deltas, Recharts trends, PDFKit export \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Parsing and Deterministic Validation}
+The parser (\texttt{labParser.js}) filters metadata lines, normalises pipe/tab/colon delimiters, extracts numeric values and units, and parses banded ($L - H$), upper-bound ($< H$), and lower-bound ($> L$) intervals. Test names are mapped to 33 canonical groups (e.g., \texttt{hb} and \texttt{haemoglobin} map to \texttt{hemoglobin}), keeping only the first occurrence per report to prevent duplicate counting.
+
+The validator (\texttt{referenceValidator.js}) prefers the laboratory's printed range; only when absent does it consult a built-in catalogue of 17 standard ranges (sex-aware for haemoglobin, HDL cholesterol, and creatinine). Missing values or ranges yield status \texttt{uncertain}. Critical thresholds are checked first for 8 analytes (haemoglobin, potassium, sodium, fasting/random glucose, platelets, WBC, and calcium). For out-of-range values $v$, borderline margins use span $S$:
+\begin{align}
+S_{\text{low}} &= \begin{cases} \max(H - L,\; 0.2 L), & \text{if } H \neq \text{null} \\ 0.2 L, & \text{otherwise} \end{cases} \label{eq:span_low}\\
+S_{\text{high}} &= \begin{cases} \max(H - L,\; 0.2 H), & \text{if } L \neq \text{null} \\ 0.2 H, & \text{otherwise} \end{cases} \label{eq:span_high}
+\end{align}
+A result below $L$ is \texttt{borderline\_low} if $L - v \le 0.15 S_{\text{low}}$ and \texttt{low} otherwise; above $H$, it is \texttt{borderline\_high} if $v - H \le 0.15 S_{\text{high}}$ and \texttt{high} otherwise. Report urgency $U$ and the post-AI urgency floor $U_{\text{final}}$ are computed deterministically:
+\begin{align}
+U &= \begin{cases} \text{urgent}, & c_{\text{crit}} > 0 \\ \text{prompt}, & c_{\text{crit}} = 0 \land c_{\text{abn}} \ge 2 \\ \text{routine}, & \text{otherwise} \end{cases} \label{eq:urgency}\\
+U_{\text{final}} &= \arg\max_{u \in \{U,\; U_{\text{AI}}\}} \text{order}(u) \label{eq:floor}
+\end{align}
+where $\text{order}(\text{routine})=0$, $\text{order}(\text{prompt})=1$, and $\text{order}(\text{urgent})=2$. For multi-report comparison, the server aligns tests by \texttt{normalizedName} and computes the chronological delta:
+\begin{equation}
+\Delta = \text{round}_2(v_m - v_1) \label{eq:delta}
+\end{equation}
+
+\subsection{Security and Privacy Design}
+Multer restricts uploads to PDF, PNG, and JPG/JPEG up to 10\,MB and deletes temporary files in a \texttt{finally} block. Only age, sex, and validated test records—never names, emails, or raw extracted text—are sent to Gemini. Every database query filters by \texttt{userId}, and deleting a report cascades to its chat document.
+
+\subsection{Database Design}
+MongoDB stores data across three Mongoose collections (Table~\ref{tab:db}). Embedding \texttt{testResults} and \texttt{analysis} inside \texttt{medicalreports} enables single-query page rendering.
+
+\begin{table}[t]
+\centering
+\caption{MongoDB Collections and Key Fields}
+\label{tab:db}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Collection} & \textbf{Key Fields} \\
+\midrule
+\texttt{users} & \texttt{\_id}, \texttt{name}, \texttt{email}, \texttt{password}, \texttt{age}, \texttt{sex}, \texttt{preferredLanguage} \\
+\texttt{medicalreports} & \texttt{userId}, \texttt{fileType}, \texttt{ocrConfidence}, \texttt{processingStatus}, \\
+ & \texttt{testResults[]}, \texttt{summaryStats}, \texttt{analysis}, \texttt{uploadedAt} \\
+\texttt{chats} & \texttt{userId}, \texttt{reportId} (unique pair), \texttt{messages[]} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{AI Analysis and Grounded Chat Assistant}
+When \texttt{GEMINI\_API\_KEY} is configured, \texttt{generateReportAnalysis} requests structured JSON (\texttt{temperature = 0.2}) covering overall summary, abnormal explanations, possible condition associations, symptoms, precautions, and next steps. If the key is missing or the request fails, \texttt{buildDeterministicFallbackAnalysis} returns a deterministic summary so uploads still succeed. For conversational Q\&A (Fig.~\ref{fig:ai}), \texttt{generateChatReply} classifies question intent, builds a compact context separating flagged and normal tests, passes the last 12 messages, and responds in English or Hindi.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/fig2_ai_flow.png}
+\caption{Message processing and grounding flow in the AI chat assistant.}
+\label{fig:ai}
+\end{figure}
+
+\section{Implementation}
+\subsection{Dashboard, Upload, and Accessibility}
+The React client provides a guest-first dashboard (Fig.~\ref{fig:dash}) with four clickable KPI cards opening a searchable detail modal (\texttt{DashboardDetailModal}), a drag-and-drop upload page with XHR progress (Fig.~\ref{fig:upload}), and an accessibility bar supporting 7 UI languages (English, Hindi, Tamil, Bengali, Marathi, Gujarati, Punjabi), 80\%--150\% CSS root text scaling, and light/dark themes.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/fig3_dashboard.jpg}
+\caption{Clinical Overview dashboard in light mode showing KPI cards and in-range biomarker gauge.}
+\label{fig:dash}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/fig4_upload.jpg}
+\caption{Medical report upload interface in dark mode with age/sex context and AI consent.}
+\label{fig:upload}
+\end{figure}
+
+\subsection{Report Analysis, Bilingual Chat, and Deployment}
+Fig.~\ref{fig:analysis} shows the localised Hindi analysis view for a synthetic Liver Function Test image, and Fig.~\ref{fig:chat} shows a live grounded Gemini reply explaining elevated ALP (662\,un) in the context of normal Bilirubin, ALT, and patient age~(19). Report comparison renders Recharts line graphs, and \texttt{reportPdfGenerator.js} streams A4 PDF summaries with PDFKit. The app runs locally via Node.js/Express (\texttt{:5000}) and Vite (\texttt{:5173}), with optional \texttt{USE\_IN\_MEMORY\_DB=true}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/fig5_analysis.jpg}
+\caption{Report analysis view in Hindi dark mode displaying colour-coded test statuses.}
+\label{fig:analysis}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/fig6_chat.jpg}
+\caption{AI medical chat assistant explaining elevated ALP grounded in the uploaded report.}
+\label{fig:chat}
+\end{figure}
+
+\section{Testing and Results}
+We executed the automated backend suite (\texttt{node --test tests/*.test.js}) using \texttt{supertest} and \texttt{MongoMemoryServer} on Node.js~22. All five tests passed (Table~\ref{tab:tests}). During Test~5, the live Gemini analysis call returned HTTP~503 due to upstream demand, exercising the deterministic fallback path and still returning HTTP~201 for both uploads; the subsequent live chat call returned HTTP~200. The frontend production build (\texttt{npm run build}) also compiled 2,036 modules in 8.79\,s with zero errors.
+
+\begin{table}[t]
+\centering
+\caption{Behaviours Verified by the Automated Backend Test Suite}
+\label{tab:tests}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Test} & \textbf{Behaviour Checked} & \textbf{Result} \\
+\midrule
+TC-01 & Lab text parsing & 33-group normalisation, no value guessing & Pass \\
+TC-02 & Range validator & Critical, normal, borderline, urgent logic & Pass \\
+TC-03 & Auth \& profile & Register, duplicate (409), login, profile & Pass \\
+TC-04 & Guest \& upload & Guest \texttt{GET /api/reports} (200), \texttt{.txt} (400) & Pass \\
+TC-05 & Full E2E flow & 2 PDFs, compare ($\Delta=1.9$), chat, PDF, delete & Pass \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+These tests do not measure performance under concurrent load, clinical accuracy of the built-in standard ranges, OCR accuracy across diverse real hospital scans, or automated Hindi reply quality.
+
+\section{Limitations and Future Work}
+Present limitations observed in the codebase and testing include: (1) scanned image-only PDFs lack selectable text and require manual confirmation or PNG/JPG upload; (2) \texttt{tesseract.js} uses only the English model and can misread digits (e.g., ``4.0 - 5.6'' as ``40-56'') even at 88\% mean confidence; (3) the backend chat Zod schema restricts \texttt{language} to \texttt{en} and \texttt{hi}, and unlike report analysis, \texttt{chatController.js} lacks a runtime fallback if a configured Gemini call fails; (4) all guest sessions share one \texttt{guest@esaral.local} record; and (5) \texttt{pdf-parse} remains an unused dependency in \texttt{package.json}. Future work includes automatic PDF-to-image rasterisation for scanned PDFs, extending backend chat to all 7 UI languages, per-session guest isolation, runtime chat fallback, and clinical review of reference catalogues.
+
+\section{Conclusion}
+We presented eSaral, a full-stack medical report analyser that keeps status and urgency classification deterministic while using Google Gemini for plain-language explanations and report-grounded chat. Automated tests and live browser runs confirm that the core pipeline, fallback mechanisms, and accessibility features operate as specified. Before any real clinical use, the prototype requires clinical validation, improved scanned-document OCR, and per-user data isolation.
+
+\section*{Acknowledgment}
+We thank the Department of Computer Science and Engineering, JECRC University, Jaipur, for academic guidance and support during this project.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

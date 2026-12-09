@@ -1,0 +1,226 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --lab-navy: #0B1F33;
+    --lab-blue: #1677C8;
+    --lab-teal: #14B8A6;
+    --lab-cyan: #DFF6F7;
+    --lab-soft-blue: #EAF4FF;
+    --esaral-zoom: 1;
+  }
+
+  html {
+    font-size: calc(16px * var(--esaral-zoom, 1));
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #f4fafd;
+    color: #0B1F33;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  html[data-theme="dark"] body {
+    background-color: #061322;
+    color: #e2e8f0;
+  }
+}
+
+/* Scientific Grid Overlay */
+.lab-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(22, 119, 200, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 119, 200, 0.045) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+html[data-theme="dark"] .lab-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(20, 184, 166, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 119, 200, 0.06) 1px, transparent 1px);
+}
+
+.lab-dark-grid {
+  background-image:
+    linear-gradient(to right, rgba(20, 184, 166, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 119, 200, 0.08) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Glassmorphism & Laboratory Cards */
+.lab-card {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(22, 119, 200, 0.14);
+  box-shadow: 0 4px 20px -4px rgba(11, 31, 51, 0.06);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.25s ease,
+              background-color 0.25s ease,
+              color 0.25s ease;
+}
+
+.lab-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(20, 184, 166, 0.45);
+  box-shadow:
+    0 14px 30px -10px rgba(11, 31, 51, 0.12),
+    0 0 0 1px rgba(20, 184, 166, 0.18),
+    0 0 22px -4px rgba(20, 184, 166, 0.18);
+}
+
+html[data-theme="dark"] .lab-card {
+  background: rgba(11, 31, 51, 0.86);
+  border-color: rgba(20, 184, 166, 0.22);
+  color: #e2e8f0;
+  box-shadow: 0 8px 24px -6px rgba(2, 8, 18, 0.55);
+}
+
+html[data-theme="dark"] .lab-card:hover {
+  border-color: rgba(20, 184, 166, 0.55);
+  box-shadow:
+    0 14px 32px -10px rgba(2, 8, 18, 0.7),
+    0 0 24px -4px rgba(20, 184, 166, 0.24);
+}
+
+/* Dark-mode surface & text adaptations preserving light mode intact */
+html[data-theme="dark"] .lab-surface {
+  background-color: rgba(11, 31, 51, 0.88) !important;
+  border-color: rgba(20, 184, 166, 0.22) !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .text-\[\#0B1F33\],
+html[data-theme="dark"] .text-slate-900,
+html[data-theme="dark"] .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .text-slate-700,
+html[data-theme="dark"] .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-white\/80,
+html[data-theme="dark"] .bg-white\/75,
+html[data-theme="dark"] .bg-white\/70 {
+  background-color: #0f2740 !important;
+}
+
+html[data-theme="dark"] .bg-slate-50,
+html[data-theme="dark"] .bg-slate-50\/70,
+html[data-theme="dark"] .bg-\[\#EAF4FF\]\/40,
+html[data-theme="dark"] .bg-\[\#EAF4FF\]\/50,
+html[data-theme="dark"] .bg-\[\#EAF4FF\]\/60,
+html[data-theme="dark"] .bg-\[\#EAF4FF\]\/70,
+html[data-theme="dark"] .bg-\[\#DFF6F7\]\/60 {
+  background-color: rgba(22, 119, 200, 0.14) !important;
+}
+
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background-color: #091a2c !important;
+  border-color: rgba(20, 184, 166, 0.3) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .divide-slate-100 > :not(:last-child),
+html[data-theme="dark"] .border-slate-200,
+html[data-theme="dark"] .border-slate-100 {
+  border-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+.lab-navy-card {
+  background: linear-gradient(145deg, #0B1F33 0%, #102a45 100%);
+  border: 1px solid rgba(20, 184, 166, 0.25);
+  box-shadow: 0 16px 36px -12px rgba(11, 31, 51, 0.45);
+}
+
+/* Laboratory Scanning Beam */
+@keyframes labScan {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(420%);
+    opacity: 0;
+  }
+}
+
+.lab-scan-beam {
+  animation: labScan 2.8s ease-in-out infinite;
+}
+
+/* Subtle DNA / Float Animation */
+@keyframes labFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.lab-float {
+  animation: labFloat 4.5s ease-in-out infinite;
+}
+
+/* Pulse Ring for Medical Cross / Biomarker */
+@keyframes labPulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(20, 184, 166, 0);
+  }
+}
+
+.lab-pulse-glow {
+  animation: labPulseGlow 2.6s ease-in-out infinite;
+}
+
+/* Button Ripple / Sheen */
+.lab-btn-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #1677C8 0%, #14B8A6 100%);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, filter 0.22s ease;
+}
+
+.lab-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px -6px rgba(20, 184, 166, 0.55);
+  filter: brightness(1.05);
+}
+
+.lab-btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-scan-beam,
+  .lab-float,
+  .lab-pulse-glow {
+    animation: none !important;
+  }
+  .lab-card,
+  .lab-btn-primary {
+    transition: none !important;
+  }
+}
